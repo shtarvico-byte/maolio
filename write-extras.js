@@ -256,10 +256,14 @@ function renderStrokes() {
     if (btns) btns.hidden = true;
     return;
   }
-  var w = wrap.clientWidth, h = wrap.clientHeight;
-  if (!w || !h) return;
   wrap.hidden = false;
   if (btns) btns.hidden = false;
+  var w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) {
+    wrap.hidden = true;
+    if (btns) btns.hidden = true;
+    return;
+  }
   var size = Math.floor(Math.min(h * 0.8, (w * 0.92) / chars.length));
   if (size < 30) size = 30;
   chars.forEach(function (ch) {
@@ -291,10 +295,10 @@ function renderStrokes() {
     strokeWriters.push(writer);
     strokeChars.push(ch);
   });
-  replayStrokeOrder();
+  playStrokeOrder();
 }
 
-function replayStrokeOrder() {
+function playStrokeOrder() {
   if (!strokeWriters.length) return;
   strokeStep = 0;
   strokeWriters.forEach(function (w, i) {
@@ -324,7 +328,13 @@ var WriteExtras = {
 };
 
 /* Global wrappers for inline onclick handlers in index.html. */
-function replayStrokeOrder() { WriteExtras.onGuideMode("strokes"); }
+function replayStrokeOrder() {
+  if (!strokeWriters.length) {
+    if (currentGuideMode() === "strokes") renderStrokes();
+    return;
+  }
+  playStrokeOrder();
+}
 function stepStroke() {
   if (!strokeWriters.length && currentGuideMode() === "strokes") renderStrokes();
   if (!strokeWriters.length) return;
