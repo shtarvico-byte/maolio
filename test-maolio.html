@@ -591,6 +591,14 @@
       assert((extra.match(/function replayStrokeOrder\(/g) || []).length === 1 && extra.indexOf("function playStrokeOrder()") !== -1,
         "exactly one replayStrokeOrder wrapper + one internal playStrokeOrder (a wrapper calling onGuideMode recursed into renderStrokes)");
       assert(!/function replayStrokeOrder\(\) \{[\s\S]*?onGuideMode/.test(extra), "the Replay wrapper must not route back through onGuideMode/renderStrokes");
+      assert(/function playStrokeOrder\(\)[\s\S]*?onComplete/.test(extra),
+        "auto-play must animate characters sequentially (chain via onComplete), not all at once");
+      assert(html.indexOf('id="write-step-btn"') !== -1 && html.indexOf("toggleStrokeStepMode()") !== -1,
+        "a persisted Step toggle button must exist in the stroke controls");
+      assert(extra.indexOf("localStorage.setItem(STEP_MODE_KEY") !== -1 && extra.indexOf("localStorage.getItem(STEP_MODE_KEY") !== -1,
+        "step mode must persist to localStorage");
+      assert(/strokeStepModeOn\(\)[\s\S]*?hideCharacter/.test(extra),
+        "in step mode no auto-play: characters start hidden and advance only per Next-stroke tap");
       report("stroke-order guide: vendored HanziWriter precached by sw.js, Off/Trace/Strokes cycle persisted, stroke data lazy-fetched + cached, fallback on load error, overlay unhidden before measuring, no replay recursion", true);
     });
   }
