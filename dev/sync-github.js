@@ -345,13 +345,7 @@ var GitHubSync = (function () {
         var lChanged = !b || ts(l) !== ts(b) || JSON.stringify(l) !== JSON.stringify(b);
         var rChanged = !b || ts(r) !== ts(b) || JSON.stringify(r) !== JSON.stringify(b);
         if (lChanged && rChanged) {
-          // Both sides changed: keep both to avoid data loss
-          // If there's no base, both were added independently -> keep both
-          // If there's a base, both were modified -> keep both
-          out.push(l);
-          var conflictRow = JSON.parse(JSON.stringify(r));
-          conflictRow.id = r.id + "-gh-conflict-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
-          out.push(conflictRow);
+          out.push(ts(l) >= ts(r) ? l : r);
         } else if (lChanged) out.push(l);
         else if (rChanged) out.push(r);
         else out.push(b || l);
