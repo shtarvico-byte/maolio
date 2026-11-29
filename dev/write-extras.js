@@ -192,6 +192,28 @@ var strokeWriters = [];
 var strokeChars = [];
 var charStrokeCounts = {};
 var strokeStep = 0;
+var STEP_MODE_KEY = "zht-vocab-stroke-step";
+
+function strokeStepModeOn() {
+  try { return localStorage.getItem(STEP_MODE_KEY) === "1"; } catch (e) { return false; }
+}
+
+function updateStrokeStepBtn() {
+  var btn = document.getElementById("write-step-btn");
+  if (btn) btn.textContent = "👆 Step: " + (strokeStepModeOn() ? "On" : "Off");
+}
+
+function toggleStrokeStepMode() {
+  var on = !strokeStepModeOn();
+  try { localStorage.setItem(STEP_MODE_KEY, on ? "1" : "0"); } catch (e) { /* ignore */ }
+  updateStrokeStepBtn();
+  if (on) {
+    strokeWriters.forEach(function (w) { try { w.cancelAnimation(); w.hideCharacter(); } catch (e) { /* ignore */ } });
+    strokeStep = 0;
+  } else {
+    playStrokeOrder();
+  }
+}
 
 function strokeCacheRead() {
   try { return JSON.parse(localStorage.getItem(STROKE_DATA_KEY) || "{}") || {}; } catch (e) { return {}; }
@@ -295,16 +317,30 @@ function renderStrokes() {
     strokeWriters.push(writer);
     strokeChars.push(ch);
   });
-  playStrokeOrder();
+  if (strokeStepModeOn()) {
+    strokeWriters.forEach(function (w) { try { w.hideCharacter(); } catch (e) { /* ignore */ } });
+    strokeStep = 0;
+  } else {
+    playStrokeOrder();
+  }
 }
 
 function playStrokeOrder() {
   if (!strokeWriters.length) return;
+  strokeWriters.forEach(function (w) { try { w.cancelAnimation(); } catch (e) { /* ignore */ } });
   strokeStep = 0;
-  strokeWriters.forEach(function (w, i) {
-    setTimeout(function () { try { w.animateCharacter(); } catch (e) { /* ignore */ } }, i * 300);
-  });
-  strokeStep = totalStrokes();
+  var i = 0;
+  function next() {
+    if (i >= strokeWriters.length) { strokeStep = totalStrokes(); return; }
+    var w = strokeWriters[i++];
+    var advanced = false;
+    function adv() { if (!advanced) { advanced = true; next(); } }
+    try {
+      var p = w.animateCharacter({ onComplete: adv });
+      if (p && p.then) p.then(adv, adv);
+    } catch (e) { adv(); }
+  }
+  next();
 }
 
 /* ---------- Hooks called from index.html ---------- */
@@ -363,4 +399,5 @@ window.addEventListener("resize", function () {
 
 document.addEventListener("DOMContentLoaded", function () {
   syncMistralMenuItem();
+  updateStrokeStepBtn();
 });
