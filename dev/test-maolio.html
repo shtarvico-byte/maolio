@@ -586,7 +586,12 @@
       assert(sw.indexOf('"write-extras.js"') !== -1 && sw.indexOf('"vendor/hanzi-writer.min.js"') !== -1,
         "sw.js APP_SHELL must precache write-extras.js and the vendored lib");
       assert(sw.indexOf('var CACHE_NAME = "zht-vocab-v23"') !== -1, "CACHE_NAME must be bumped for the new shell files");
-      report("stroke-order guide: vendored HanziWriter precached by sw.js, Off/Trace/Strokes cycle persisted, stroke data lazy-fetched + cached, fallback on load error", true);
+      assert(/wrap\.hidden = false;[\s\S]*?wrap\.clientWidth/.test(extra),
+        "renderStrokes must unhide #write-strokes BEFORE measuring it (a hidden element has zero size and would render nothing)");
+      assert((extra.match(/function replayStrokeOrder\(/g) || []).length === 1 && extra.indexOf("function playStrokeOrder()") !== -1,
+        "exactly one replayStrokeOrder wrapper + one internal playStrokeOrder (a wrapper calling onGuideMode recursed into renderStrokes)");
+      assert(!/function replayStrokeOrder\(\) \{[\s\S]*?onGuideMode/.test(extra), "the Replay wrapper must not route back through onGuideMode/renderStrokes");
+      report("stroke-order guide: vendored HanziWriter precached by sw.js, Off/Trace/Strokes cycle persisted, stroke data lazy-fetched + cached, fallback on load error, overlay unhidden before measuring, no replay recursion", true);
     });
   }
 
