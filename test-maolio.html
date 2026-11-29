@@ -553,6 +553,94 @@
     });
   }
 
+  function testWriteStrokeGuide() {
+    // Stroke-order guide: vendored Hanzi Writer precached by sw.js, guide button
+    // cycles Off -> Trace -> Strokes (persisted), per-character stroke data is
+    // lazy-fetched from hanzi-writer-data on jsDelivr and cached in localStorage,
+    // with a fallback when a character cannot be loaded.
+    return Promise.all([
+      fetch("index.html").then(function (r) { return r.text(); }),
+      fetch("write-extras.js").then(function (r) { return r.text(); }),
+      fetch("sw.js").then(function (r) { return r.text(); })
+    ]).then(function (parts) {
+      var html = parts[0], extra = parts[1], sw = parts[2];
+      var iSync = html.indexOf('<script src="sync-github.js"><\/script>');
+      var iVendor = html.indexOf('<script src="vendor/hanzi-writer.min.js"><\/script>');
+      var iExtras = html.indexOf('<script src="write-extras.js"><\/script>');
+      var iStrict = html.indexOf('"use strict";');
+      assert(iSync > 0 && iVendor > iSync && iExtras > iVendor && iStrict > iExtras,
+        "vendor lib + write-extras.js must load after sync-github.js and before the inline app script");
+      assert(/<div id="write-strokes" hidden><\/div>/.test(html), "strokes overlay div missing in the canvas wrap");
+      assert(/#write-strokes\s*\{[^}]*pointer-events:\s*none/.test(html), "#write-strokes must be pointer-events:none");
+      assert(html.indexOf('id="write-stroke-btns"') !== -1 && html.indexOf("replayStrokeOrder()") !== -1 && html.indexOf("stepStroke()") !== -1,
+        "replay / next-stroke buttons must exist in the Write controls");
+      assert(/function toggleWriteGuide\(\)\s*\{[\s\S]*?WRITE_GUIDE_MODES/.test(html), "guide button must cycle WRITE_GUIDE_MODES");
+      assert(html.indexOf("localStorage.setItem(WRITE_GUIDE_MODE_KEY") !== -1 && html.indexOf("localStorage.getItem(WRITE_GUIDE_MODE_KEY)") !== -1,
+        "guide mode must persist to localStorage");
+      assert(/function renderWrite\(\)[\s\S]*?WriteExtras\.onWriteCard\(\)/.test(html), "renderWrite must notify WriteExtras on every card");
+      assert(extra.indexOf("HanziWriter.create") !== -1, "write-extras.js must create HanziWriter instances");
+      assert(extra.indexOf("https://cdn.jsdelivr.net/npm/hanzi-writer-data@") !== -1, "stroke data must come from hanzi-writer-data on jsDelivr");
+      assert(extra.indexOf("localStorage.setItem(STROKE_DATA_KEY") !== -1 && extra.indexOf("localStorage.getItem(STROKE_DATA_KEY") !== -1,
+        "stroke data must be cached in localStorage");
+      assert(extra.indexOf("onLoadCharDataError") !== -1, "uncached/offline characters need a fallback");
+      assert(sw.indexOf('"write-extras.js"') !== -1 && sw.indexOf('"vendor/hanzi-writer.min.js"') !== -1,
+        "sw.js APP_SHELL must precache write-extras.js and the vendored lib");
+      assert(sw.indexOf('var CACHE_NAME = "zht-vocab-v23"') !== -1, "CACHE_NAME must be bumped for the new shell files");
+      assert(/wrap\.hidden = false;[\s\S]*?wrap\.clientWidth/.test(extra),
+        "renderStrokes must unhide #write-strokes BEFORE measuring it (a hidden element has zero size and would render nothing)");
+      assert((extra.match(/function replayStrokeOrder\(/g) || []).length === 1 && extra.indexOf("function playStrokeOrder()") !== -1,
+        "exactly one replayStrokeOrder wrapper + one internal playStrokeOrder (a wrapper calling onGuideMode recursed into renderStrokes)");
+      assert(!/function replayStrokeOrder\(\) \{[\s\S]*?onGuideMode/.test(extra), "the Replay wrapper must not route back through onGuideMode/renderStrokes");
+      assert(/function playStrokeOrder\(\)[\s\S]*?onComplete/.test(extra),
+        "auto-play must animate characters sequentially (chain via onComplete), not all at once");
+      assert(html.indexOf('id="write-step-btn"') !== -1 && html.indexOf("toggleStrokeStepMode()") !== -1,
+        "a persisted Step toggle button must exist in the stroke controls");
+      assert(extra.indexOf("localStorage.setItem(STEP_MODE_KEY") !== -1 && extra.indexOf("localStorage.getItem(STEP_MODE_KEY") !== -1,
+        "step mode must persist to localStorage");
+      assert(/strokeStepModeOn\(\)[\s\S]*?hideCharacter/.test(extra),
+        "in step mode no auto-play: characters start hidden and advance only per Next-stroke tap");
+      report("stroke-order guide: vendored HanziWriter precached by sw.js, Off/Trace/Strokes cycle persisted, stroke data lazy-fetched + cached, fallback on load error, overlay unhidden before measuring, no replay recursion", true);
+    });
+  }
+
+  function testWriteMistralExplain() {
+    // On-demand mnemonic in the Write tab: user-supplied Mistral key only (read from
+    // localStorage, never hardcoded), model auto-picked from GET /v1/models, then
+    // POST /v1/chat/completions; the reply is cached per hanzi.
+    return Promise.all([
+      fetch("index.html").then(function (r) { return r.text(); }),
+      fetch("write-extras.js").then(function (r) { return r.text(); })
+    ]).then(function (parts) {
+      var html = parts[0], extra = parts[1];
+      assert(html.indexOf('id="write-explain-btn"') !== -1 && html.indexOf("explainWriteHanzi()") !== -1,
+        "Explain button must exist in the Write controls");
+      assert(html.indexOf('id="write-mnemonic"') !== -1, "mnemonic panel missing");
+      assert(html.indexOf('id="menu-mistral"') !== -1 && html.indexOf("menuAction(configureMistral)") !== -1,
+        "menu item for the Mistral key missing");
+      assert(extra.indexOf('var MISTRAL_API_BASE = "https://api.mistral.ai/v1"') !== -1, "Mistral API base must be api.mistral.ai/v1");
+      assert(extra.indexOf('"/chat/completions"') !== -1, "explain must POST to Mistral chat completions");
+      assert(extra.indexOf('"/models"') !== -1, "model must be auto-detected via GET /v1/models");
+      assert(extra.indexOf('"Authorization": "Bearer " + key') !== -1, "the stored user key must be sent as Bearer");
+      assert(extra.indexOf("localStorage.getItem(MISTRAL_KEY_STORAGE)") !== -1, "key must be read from localStorage");
+      assert(!/AIza[0-9A-Za-z_-]{35}/.test(extra) && !/sk-[A-Za-z0-9]{20,}/.test(extra), "no hardcoded API keys allowed");
+      assert(extra.indexOf("localStorage.setItem(MNEMONIC_CACHE_KEY") !== -1, "mnemonics must be cached locally");
+      var m = extra.match(/function pickMistralModel\(ids\) \{[\s\S]*?\n\}/);
+      assert(m, "pickMistralModel must exist in write-extras.js");
+      var pick = eval("(" + m[0] + ")");
+      assert(pick(["mistral-large-latest", "mistral-small-latest"]) === "mistral-small-latest", "must prefer the small chat model");
+      assert(pick(["text-embedding-ada-002", "open-mistral-7b"]) === "open-mistral-7b", "embedding models must be skipped");
+      assert(pick([]) === null, "no models -> null");
+      var b = extra.match(/function buildMnemonicMessages\(hanzi, pinyin, en\) \{[\s\S]*?\n\}/);
+      assert(b, "buildMnemonicMessages must exist in write-extras.js");
+      var build = eval("(" + b[0] + ")");
+      var msgs = build("你好", "nǐ hǎo", "hello");
+      assert(msgs.length === 2 && msgs[0].role === "system" && msgs[1].role === "user" &&
+             msgs[1].content.indexOf("你好") !== -1 && msgs[1].content.indexOf("hello") !== -1,
+        "prompt must be system+user and contain the word, pinyin and meaning");
+      report("Mistral explain: key from localStorage only, model auto-picked from /v1/models, POST /v1/chat/completions, mnemonic cached per hanzi, no hardcoded secrets", true);
+    });
+  }
+
   function run() {
     var out = document.getElementById("test-results");
     function render() {
@@ -581,7 +669,9 @@
       ["learn-write-combined", testLearnWriteCombined],
       ["card-practice-write", testCardPracticeWrite],
       ["sub-tab-contrast", testSubTabContrast],
-      ["short-filter-cjk", testShortFilterCjk]
+      ["short-filter-cjk", testShortFilterCjk],
+      ["write-stroke-guide", testWriteStrokeGuide],
+      ["write-mistral-explain", testWriteMistralExplain]
     ].forEach(function (t) {
       chain = chain.then(function () {
         return Promise.resolve().then(t[1]).catch(function (e) {

@@ -38,12 +38,19 @@ anywhere. You can revoke the app's access at any time in your
 delete the synced data by disconnecting the sync in the app.</p>
 
 <h2>Third-party network requests</h2>
-<p>Only two features send data over the internet, and only the word you are translating:</p>
+<p>Only these features send data over the internet, and only the word you are working on:</p>
 <ul>
 <li><strong>Auto-translate (译)</strong>: the word or phrase you typed is sent to the Google
 Translate public endpoint, with MyMemory as a fallback, to fetch the translation.</li>
 <li><strong>Pronunciation (▶)</strong>: uses your browser's built-in speech synthesis,
 which happens locally on your device.</li>
+<li><strong>Stroke-order guide (Write tab → Guide: Strokes)</strong>: the single character
+being practiced is requested once from the jsDelivr CDN (hanzi-writer-data) and then
+cached in your browser's localStorage.</li>
+<li><strong>💡 Explain (Write tab)</strong>: only when you tap it, the current word
+(hanzi + pinyin + English) is sent to <code>api.mistral.ai</code> with the API key you
+entered yourself. The key is stored only in your browser's localStorage and is never
+sent anywhere except to Mistral with your request.</li>
 </ul>
 <p>No other personal data is transmitted.</p>
 

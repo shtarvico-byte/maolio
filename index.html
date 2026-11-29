@@ -326,6 +326,9 @@
     cursor: crosshair;
   }
   #write-guide { position: absolute; top: 3px; left: 3px; right: 3px; bottom: 3px; pointer-events: none; }
+  #write-strokes { position: absolute; top: 3px; left: 3px; right: 3px; bottom: 3px; pointer-events: none; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  #write-strokes[hidden] { display: none; }
+  .write-mnemonic { max-width: 640px; width: 100%; background: var(--hl-bg); border: 1px solid var(--hl-border); border-radius: 8px; padding: 10px 14px; font-size: 0.95rem; }
   .write-result { font-size: 1.1rem; font-weight: 700; text-align: center; }
   .write-result.ok { color: #15803d; }
   .write-result.bad { color: var(--danger); }
@@ -411,7 +414,7 @@
 </div><div id="sync-banner" hidden><span id="sync-msg"></span><button onclick="dismissSyncBanner()">OK</button></div>
 <header>
   <div class="header-left">
-    <h1><span id="app-animal">🐯</span> Maolio <span id="app-version">v6.18</span></h1>
+    <h1><span id="app-animal">🐯</span> Maolio <span id="app-version">v6.22</span></h1>
   </div>
   <div class="header-center">
     <select id="sheet-select-header" class="sheet-select" onchange="switchSheet(this.value)" title="Switch sheet"></select>
@@ -446,7 +449,8 @@
           <button id="menu-drive-sync-now" onclick="menuAction(driveSyncNowManual)" hidden>&#128260; Drive Sync Now</button>
           <button id="menu-github" onclick="menuAction(GitHubSync.openDialog)">&#9729;&#65039; GitHub sync: Not configured</button>
           <button id="menu-github-sync-now" onclick="menuAction(function(){ GitHubSync.syncNow(true); })" hidden>&#128260; GitHub Sync Now</button>
-          <button id="menu-github-disconnect" onclick="menuAction(GitHubSync.disconnect)" hidden>Disconnect GitHub</button><hr class="menu-sep"><hr class="menu-sep">
+          <button id="menu-github-disconnect" onclick="menuAction(GitHubSync.disconnect)" hidden>Disconnect GitHub</button>
+          <button id="menu-mistral" onclick="menuAction(configureMistral)">🤖 Mistral key: Not set</button><hr class="menu-sep"><hr class="menu-sep">
           <button id="menu-theme" onclick="menuAction(toggleTheme)">🐱 Theme: Tiger</button>
         </div>
   </div>
@@ -518,10 +522,17 @@
       <div id="write-canvas-wrap">
         <canvas id="write-canvas"></canvas>
         <canvas id="write-guide"></canvas>
+        <div id="write-strokes" hidden></div>
       </div>
       <div class="write-controls" id="write-controls">
         <button class="btn secondary" onclick="clearCanvas()">Clear</button>
-        <button class="btn secondary" id="write-guide-btn" onclick="toggleWriteGuide()">Guide: On</button>
+        <button class="btn secondary" id="write-guide-btn" onclick="toggleWriteGuide()">Guide: Trace</button>
+        <span id="write-stroke-btns" hidden>
+          <button class="btn secondary" onclick="replayStrokeOrder()">↷ Replay</button>
+          <button class="btn secondary" onclick="stepStroke()">＋ Next stroke</button>
+          <button class="btn secondary" id="write-step-btn" onclick="toggleStrokeStepMode()">👆 Step: Off</button>
+        </span>
+        <button class="btn secondary" id="write-explain-btn" onclick="explainWriteHanzi()">💡 Explain</button>
         <button class="btn" onclick="checkWriting()">Check</button>
         <div class="write-nav">
           <button class="btn secondary" onclick="navWrite(-1)">← Prev</button>
@@ -530,16 +541,19 @@
         </div>
       </div>
       <div id="write-result" class="write-result" hidden></div>
+      <div id="write-mnemonic" class="write-mnemonic" hidden></div>
     </div>
     <div class="empty-state" id="write-empty" hidden>Add some words in the Table tab first.</div>
   </section><section id="view-conflicts" hidden><div class="toolbar"><h3>Sync Conflicts</h3><button class="btn" onclick="resolveAllConflicts()">Resolve All</button></div><div id="conflicts-list" class="conflicts-list"></div></section>
 </main>
 
 <script src="sync-github.js"></script>
+<script src="vendor/hanzi-writer.min.js"></script>
+<script src="write-extras.js"></script>
 <script>
 "use strict";
 
-var APP_VERSION = "6.18";
+var APP_VERSION = "6.22";
 var APP_BRANCH = (function() {
   var path = window.location.pathname;
   if (path.includes("/dev/") || path.includes("/dev")) {
@@ -1682,7 +1696,10 @@ function clearCanvas() {
 }
 
 var WRITE_GUIDE_KEY = "zht-vocab-write-guide";
+var WRITE_GUIDE_MODE_KEY = "zht-vocab-write-guide-mode";
+var WRITE_GUIDE_MODES = ["off", "trace", "strokes"];
 var writeGuideOn = true;
+var writeGuideMode = "trace";
 
 function sizeWriteGuide() {
   var canvas = document.getElementById("write-canvas");
@@ -1726,14 +1743,24 @@ function drawWriteGuide() {
 
 function updateWriteGuideBtn() {
   var btn = document.getElementById("write-guide-btn");
-  if (btn) btn.textContent = "Guide: " + (writeGuideOn ? "On" : "Off");
+  if (btn) btn.textContent = "Guide: " + (writeGuideMode === "strokes" ? "Strokes" : writeGuideMode === "trace" ? "Trace" : "Off");
 }
 
 function toggleWriteGuide() {
-  writeGuideOn = !writeGuideOn;
-  try { localStorage.setItem(WRITE_GUIDE_KEY, writeGuideOn ? "1" : "0"); } catch (e) { /* ignore */ }
+  var i = WRITE_GUIDE_MODES.indexOf(writeGuideMode);
+  writeGuideMode = WRITE_GUIDE_MODES[(i + 1) % WRITE_GUIDE_MODES.length];
+  applyWriteGuideMode();
+}
+
+function applyWriteGuideMode() {
+  writeGuideOn = writeGuideMode === "trace";
+  try {
+    localStorage.setItem(WRITE_GUIDE_MODE_KEY, writeGuideMode);
+    localStorage.setItem(WRITE_GUIDE_KEY, writeGuideMode === "off" ? "0" : "1");
+  } catch (e) { /* ignore */ }
   updateWriteGuideBtn();
   drawWriteGuide();
+  if (window.WriteExtras) WriteExtras.onGuideMode(writeGuideMode);
 }
 
 function renderWrite() {
@@ -1765,6 +1792,7 @@ function renderWrite() {
 
   clearCanvas();
   drawWriteGuide();
+  if (window.WriteExtras) WriteExtras.onWriteCard();
 }
 
 function navWrite(delta) {
@@ -1909,7 +1937,12 @@ function loadTheme() {
 }
 
 function loadWriteGuide() {
-  try { writeGuideOn = localStorage.getItem(WRITE_GUIDE_KEY) !== "0"; } catch (e) { writeGuideOn = true; }
+  try {
+    var mode = localStorage.getItem(WRITE_GUIDE_MODE_KEY);
+    if (WRITE_GUIDE_MODES.indexOf(mode) >= 0) writeGuideMode = mode;
+    else writeGuideMode = localStorage.getItem(WRITE_GUIDE_KEY) !== "0" ? "trace" : "off";
+  } catch (e) { writeGuideMode = "trace"; }
+  writeGuideOn = writeGuideMode === "trace";
   updateWriteGuideBtn();
 }
 

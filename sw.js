@@ -1,10 +1,12 @@
-var CACHE_NAME = "zht-vocab-v22";
+var CACHE_NAME = "zht-vocab-v23";
 /* Bump the version suffix (v1 → v2 → …) on every release so clients drop the old
    cache. App shell code (index.html / sync-github.js / navigations) is served
    network-first below, so a stale cache is only ever an offline fallback. */
 var APP_SHELL = [
   "index.html",
   "sync-github.js",
+  "write-extras.js",
+  "vendor/hanzi-writer.min.js",
   "manifest.json",
   "icon.svg",
   "icon-192.png",
@@ -50,8 +52,7 @@ self.addEventListener("fetch", function (event) {
 
   var path = url.pathname.replace(/^\/+/, "");
   var isAppCode = event.request.mode === "navigate" ||
-    path === "index.html" || path === "sync-github.js" ||
-    path.slice(-11) === "/index.html" || path.slice(-15) === "/sync-github.js";
+    APP_SHELL.some(function (p) { return path === p || path.slice(-(p.length + 1)) === "/" + p; });
 
   if (isAppCode) {
     /* Network-first for app code: online clients always run the latest
