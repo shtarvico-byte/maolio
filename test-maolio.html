@@ -641,6 +641,27 @@
     });
   }
 
+  function testWriteModeToggles() {
+    // The Show English / Show Hanzi / Show Pinyin toggles and a pronounce button
+    // must be available in Write mode too, not just in Cards mode.
+    return fetch("index.html").then(function (r) { return r.text(); }).then(function (html) {
+      assert(/id="card-mode-toggles"[\s\S]*?id="learn-wrap"/.test(html) || /id="learn-wrap"[\s\S]*?id="card-mode-toggles"/.test(html) === false,
+        "card-mode-toggles must be outside learn-wrap so it stays visible in write mode");
+      assert(/id="card-mode-toggles"[\s\S]*?id="write-wrap"/.test(html),
+        "card-mode-toggles must appear before write-wrap in the Learn view so it shows in both sub-modes");
+      assert(html.indexOf('id="write-english"') !== -1, "write prompt needs a #write-english element");
+      assert(html.indexOf('id="write-say-btn"') !== -1 && html.indexOf("speakCurrentWriteHanzi()") !== -1,
+        "write prompt needs a pronounce button wired to speakCurrentWriteHanzi()");
+      assert(/function renderWrite\(\)[\s\S]*?learnShowHanzi/.test(html) && /function renderWrite\(\)[\s\S]*?learnShowPinyin/.test(html) && /function renderWrite\(\)[\s\S]*?learnShowEnglish/.test(html),
+        "renderWrite must respect the Show Hanzi/Pinyin/English toggle states");
+      assert(html.indexOf("function speakCurrentWriteHanzi(") !== -1,
+        "speakCurrentWriteHanzi() helper must exist");
+      assert(/if \(!manual\) return Promise\.reject\(new Error\("auth-required"\)\)/.test(html),
+        "driveEnsureToken must reject silently for non-manual (auto) calls when no valid token");
+      report("write mode toggles: Show English/Hanzi/Pinyin row shared with Cards, pronounce button in write prompt, renderWrite respects toggles; Drive auto-auth suppressed", true);
+    });
+  }
+
   function run() {
     var out = document.getElementById("test-results");
     function render() {
@@ -671,7 +692,8 @@
       ["sub-tab-contrast", testSubTabContrast],
       ["short-filter-cjk", testShortFilterCjk],
       ["write-stroke-guide", testWriteStrokeGuide],
-      ["write-mistral-explain", testWriteMistralExplain]
+      ["write-mistral-explain", testWriteMistralExplain],
+      ["write-mode-toggles", testWriteModeToggles]
     ].forEach(function (t) {
       chain = chain.then(function () {
         return Promise.resolve().then(t[1]).catch(function (e) {
