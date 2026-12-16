@@ -1599,7 +1599,7 @@ function practiceCurrentCard() {
   var row = learnRows()[getCurrentCardIndex()];
   if (!row) return;
   learnSub = "write";
-  resetWritePool();
+  if (shuffleOn && writeShuffledIndices.length === 0) shuffleWriteCards();
   var idx = writeRows().indexOf(row);
   if (idx >= 0) {
     if (shuffleOn && writeShuffledIndices.length > 0) {
@@ -1888,7 +1888,6 @@ function switchTab(tab) {
 
 function switchLearnSub(mode) {
   learnSub = mode === "write" ? "write" : "cards";
-  if (learnSub === "write") resetWritePool(); else resetLearnPool();
   renderLearnSub();
 }
 
