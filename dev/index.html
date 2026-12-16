@@ -313,6 +313,7 @@
   .write-wrap { display: flex; flex-direction: column; align-items: center; gap: 20px; padding-top: 24px; }
   .write-prompt { font-size: 2.5rem; text-align: center; min-height: 80px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
   .write-pinyin { font-size: 1.4rem; color: var(--theme-dark); }
+  .write-english { font-size: 1.4rem; color: var(--muted); }
   #write-canvas-wrap { position: relative; width: 100%; max-width: 640px; }
   #write-canvas {
     background: #fff;
@@ -494,21 +495,21 @@
         <input type="checkbox" id="toggle-short" onclick="toggleShortMode()">
       </div>
     </div>
-    <div class="learn-wrap" id="learn-wrap">
-      <div class="mode-toggles" id="card-mode-toggles">
-        <div class="toggle-switch">
-          <label for="toggle-english">Show English</label>
-          <input type="checkbox" id="toggle-english" checked onclick="toggleLearnMode('english')">
-        </div>
-        <div class="toggle-switch">
-          <label for="toggle-hanzi">Show Hanzi</label>
-          <input type="checkbox" id="toggle-hanzi" onclick="toggleLearnMode('hanzi')">
-        </div>
-        <div class="toggle-switch">
-          <label for="toggle-pinyin">Show Pinyin</label>
-          <input type="checkbox" id="toggle-pinyin" onclick="toggleLearnMode('pinyin')">
-        </div>
+    <div class="mode-toggles" id="card-mode-toggles">
+      <div class="toggle-switch">
+        <label for="toggle-english">Show English</label>
+        <input type="checkbox" id="toggle-english" checked onclick="toggleLearnMode('english')">
       </div>
+      <div class="toggle-switch">
+        <label for="toggle-hanzi">Show Hanzi</label>
+        <input type="checkbox" id="toggle-hanzi" onclick="toggleLearnMode('hanzi')">
+      </div>
+      <div class="toggle-switch">
+        <label for="toggle-pinyin">Show Pinyin</label>
+        <input type="checkbox" id="toggle-pinyin" onclick="toggleLearnMode('pinyin')">
+      </div>
+    </div>
+    <div class="learn-wrap" id="learn-wrap">
       <div class="learn-card" id="learn-card"></div>
       <div class="card-counter" id="learn-counter"></div>
       <div class="learn-controls" id="learn-controls"></div>
@@ -516,8 +517,10 @@
     <div class="empty-state" id="learn-empty" hidden>Add some words in the Table tab first.</div>
     <div class="write-wrap" id="write-wrap" hidden>
       <div class="write-prompt" id="write-prompt">
+        <span id="write-english" class="write-english" hidden></span>
         <span id="write-hanzi"></span>
         <span id="write-pinyin" class="write-pinyin"></span>
+        <button class="btn small secondary" id="write-say-btn" title="Pronounce" onclick="speakCurrentWriteHanzi()">🔊</button>
       </div>
       <div id="write-canvas-wrap">
         <canvas id="write-canvas"></canvas>
@@ -553,7 +556,7 @@
 <script>
 "use strict";
 
-var APP_VERSION = "6.22";
+var APP_VERSION = "6.23";
 var APP_BRANCH = (function() {
   var path = window.location.pathname;
   if (path.includes("/dev/") || path.includes("/dev")) {
@@ -1769,6 +1772,8 @@ function renderWrite() {
   var empty = document.getElementById("write-empty");
   var hanziEl = document.getElementById("write-hanzi");
   var pinyinEl = document.getElementById("write-pinyin");
+  var englishEl = document.getElementById("write-english");
+  var sayBtn = document.getElementById("write-say-btn");
   var counter = document.getElementById("write-counter");
 
   if (!list.length) {
@@ -1787,12 +1792,25 @@ function renderWrite() {
   var row = list[actualIndex];
 
   hanziEl.textContent = row.hanzi || "";
+  hanziEl.hidden = !learnShowHanzi;
   pinyinEl.textContent = row.pinyin || "";
+  pinyinEl.hidden = !learnShowPinyin;
+  if (englishEl) {
+    englishEl.textContent = row.en || "";
+    englishEl.hidden = !learnShowEnglish;
+  }
+  if (sayBtn) sayBtn.disabled = !(row.hanzi || "").trim();
   counter.textContent = "Card " + (writeIndex + 1) + " of " + list.length + poolSuffix();
 
   clearCanvas();
   drawWriteGuide();
   if (window.WriteExtras) WriteExtras.onWriteCard();
+}
+
+function speakCurrentWriteHanzi() {
+  var list = writeRows();
+  var row = list[getWriteCardIndex()];
+  if (row && row.hanzi) speakHanzi(row.hanzi);
 }
 
 function navWrite(delta) {
@@ -2835,6 +2853,7 @@ function driveNeedsAuthBackoff() { return Date.now() < driveAuthRetryAt; }
 function driveSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 function driveEnsureToken(manual) {
   if (driveToken && Date.now() < driveTokenExpiresAt - 60000) return Promise.resolve(driveToken);
+  if (!manual) return Promise.reject(new Error("auth-required"));
   return new Promise(function (resolve, reject) {
     if (!window.google || !google.accounts || !google.accounts.oauth2) {
       reject(new Error("Google login script not loaded (offline?)")); return;
@@ -3107,7 +3126,7 @@ function restoreFromCloud() {
   if (!confirm("Replace everything on this device with the copy from Google Drive?\n\nYour current local data is saved to the safety backup first (restore it via Menu > Restore backup if needed).")) return;
   showSyncBanner("Downloading from Drive...");
   backupSheets();
-  driveEnsureToken().then(function () {
+  driveEnsureToken(true).then(function () {
     return driveFindFile();
   }).then(function (meta) {
     if (!meta) { showSyncBanner("No backup found in Drive yet."); return null; }
