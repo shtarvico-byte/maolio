@@ -1887,7 +1887,36 @@ function switchTab(tab) {
 }
 
 function switchLearnSub(mode) {
-  learnSub = mode === "write" ? "write" : "cards";
+  var target = mode === "write" ? "write" : "cards";
+  if (target === "write" && learnSub !== "write") {
+    var lrow = learnRows()[getCurrentCardIndex()];
+    if (lrow) {
+      if (shuffleOn && writeShuffledIndices.length === 0) shuffleWriteCards();
+      var widx = writeRows().indexOf(lrow);
+      if (widx >= 0) {
+        if (shuffleOn && writeShuffledIndices.length > 0) {
+          var wpos = writeShuffledIndices.indexOf(widx);
+          writeIndex = wpos >= 0 ? wpos : 0;
+        } else {
+          writeIndex = widx;
+        }
+      }
+    }
+  } else if (target === "cards" && learnSub === "write") {
+    var wrow = writeRows()[getWriteCardIndex()];
+    if (wrow) {
+      var lidx = learnRows().indexOf(wrow);
+      if (lidx >= 0) {
+        if (shuffleOn && shuffledIndices.length > 0) {
+          var lpos = shuffledIndices.indexOf(lidx);
+          learnIndex = lpos >= 0 ? lpos : 0;
+        } else {
+          learnIndex = lidx;
+        }
+      }
+    }
+  }
+  learnSub = target;
   renderLearnSub();
 }
 
