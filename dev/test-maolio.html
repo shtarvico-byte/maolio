@@ -663,16 +663,18 @@
   }
 
   function testLearnSubPositionPreserved() {
-    // Switching between Cards and Write sub-modes must not reset the card index.
+    // Switching between Cards and Write sub-modes must sync to the same card.
     return fetch("index.html").then(function (r) { return r.text(); }).then(function (html) {
       var m = html.match(/function switchLearnSub\(mode\) \{[\s\S]*?\n\}/);
       assert(m, "switchLearnSub must exist");
       assert(!/resetWritePool|resetLearnPool/.test(m[0]),
         "switchLearnSub must not reset card pools when toggling sub-modes");
+      assert(/writeRows\(\)\.indexOf\(lrow\)/.test(m[0]) && /learnRows\(\)\.indexOf\(wrow\)/.test(m[0]),
+        "switchLearnSub must sync the active card between Cards and Write by matching the row object");
       var p = html.match(/function practiceCurrentCard\(\) \{[\s\S]*?\n\}/);
       assert(p && !/resetWritePool\(\)/.test(p[0]),
         "practiceCurrentCard must not reset the write pool, only align the index");
-      report("learn sub-mode position: switching Cards<->Write preserves the active card index", true);
+      report("learn sub-mode sync: switching Cards<->Write jumps to the same word in the other sub-mode", true);
     });
   }
 
