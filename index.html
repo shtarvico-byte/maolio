@@ -638,6 +638,8 @@ var writeShuffledIndices = [];
 var SHEET_CELL_SIZE_KEY = "zht-vocab-practice-cell-size";
 var SHEET_CELL_MIN = 60;
 var SHEET_CELL_MAX = 220;
+var SHEET_MAX_COLS = 4;
+var SHEET_MAX_ROWS = 3;
 var sheetHanzi = "";
 var sheetCellSize = 120;
 var sheetCtx = null;
@@ -2005,8 +2007,8 @@ function drawSheetGuide() {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
   if (!sheetHanzi) return;
-  var cols = Math.max(1, Math.floor(w / sheetCellSize));
-  var rows = Math.max(1, Math.floor(h / sheetCellSize));
+  var cols = Math.max(1, Math.min(Math.floor(w / sheetCellSize), SHEET_MAX_COLS));
+  var rows = Math.max(1, Math.min(Math.floor(h / sheetCellSize), SHEET_MAX_ROWS));
   var cw = w / cols, ch = h / rows;
   ctx.lineWidth = 1;
   for (var gy = 0; gy < rows; gy++) {

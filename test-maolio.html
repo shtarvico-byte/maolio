@@ -767,6 +767,10 @@
       assert(/function sizeSheetCanvasToFit\(\) \{[\s\S]*?window\.innerHeight/.test(html) &&
              /sizeSheetCanvasToFit\(\);\s*initSheetCanvas\(\)/.test(html),
         "the sheet canvas must be sized to the remaining viewport height so only whole boxes that fit the screen are shown");
+      assert(/Math\.min\(Math\.floor\(w \/ sheetCellSize\), SHEET_MAX_COLS\)/.test(html) &&
+             /Math\.min\(Math\.floor\(h \/ sheetCellSize\), SHEET_MAX_ROWS\)/.test(html) &&
+             /var SHEET_MAX_COLS = 4/.test(html) && /var SHEET_MAX_ROWS = 3/.test(html),
+        "the box count must be capped per direction (max 4 cols x 3 rows); boxes stretch to fill the sheet");
       report("practice sheet: clean page (header only), per-box frames + dashed orientation guides, helper hanzi in first 6 boxes only, boxes fit the screen, adjustable persisted cell size, Clear + Exit sheet, no prev/next, write state preserved on exit", true);
     });
   }
