@@ -779,6 +779,10 @@
         "the grid must use the chosen columns/rows, clamped to only as many boxes as fit the screen");
       assert(/var cw = sheetCellSize, ch = sheetCellSize/.test(html),
         "boxes must be drawn at exactly the chosen cell size (no stretching to fill the sheet)");
+      assert(/var SHEET_ROWS_MAX = 10/.test(html),
+        "up to 10 rows must be allowed vertically");
+      assert(/var ox = 0;/.test(html) && !/Math\.floor\(\(w - cols \* cw\) \/ 2\)/.test(html),
+        "the grid must be positioned at the left edge of the page (no horizontal centering)");
       report("practice sheet: clean page (header only), per-box frames + dashed orientation guides, helper hanzi in first 6 boxes only, boxes fit the screen, adjustable persisted cell size, Clear + Exit sheet, no prev/next, write state preserved on exit", true);
     });
   }

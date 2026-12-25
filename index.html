@@ -655,7 +655,7 @@ var SHEET_CELL_MAX = 220;
 var SHEET_COLS_MIN = 1;
 var SHEET_COLS_MAX = 8;
 var SHEET_ROWS_MIN = 1;
-var SHEET_ROWS_MAX = 6;
+var SHEET_ROWS_MAX = 10;
 var sheetHanzi = "";
 var sheetCellSize = 120;
 var sheetCols = 4;
@@ -2060,7 +2060,7 @@ function drawSheetGuide() {
   var cols = Math.max(1, Math.min(sheetCols, Math.floor(w / sheetCellSize)));
   var rows = Math.max(1, Math.min(sheetRows, Math.floor(h / sheetCellSize)));
   var cw = sheetCellSize, ch = sheetCellSize;
-  var ox = Math.floor((w - cols * cw) / 2);
+  var ox = 0;
   ctx.lineWidth = 1;
   for (var gy = 0; gy < rows; gy++) {
     for (var gx = 0; gx < cols; gx++) {
