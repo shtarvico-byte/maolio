@@ -354,6 +354,7 @@
   .sheet-controls { display: flex; flex-direction: column; gap: 12px; align-items: center; }
   .sheet-scale { display: flex; gap: 10px; align-items: center; }
   .sheet-scale input[type="range"] { width: 160px; }
+  .sheet-scale-label { color: var(--muted); font-size: 0.9rem; }
   .sheet-actions { display: flex; gap: 12px; align-items: center; }
   #update-banner {
     position: fixed;
@@ -574,6 +575,17 @@
       </div>
       <div class="sheet-controls" id="sheet-controls">
         <div class="sheet-scale">
+          <span class="sheet-scale-label">Columns</span>
+          <button class="btn secondary" id="sheet-cols-down" onclick="changeSheetCols(-1)">－</button>
+          <span id="sheet-cols-label">4</span>
+          <button class="btn secondary" id="sheet-cols-up" onclick="changeSheetCols(1)">＋</button>
+          <span class="sheet-scale-label">Rows</span>
+          <button class="btn secondary" id="sheet-rows-down" onclick="changeSheetRows(-1)">－</button>
+          <span id="sheet-rows-label">3</span>
+          <button class="btn secondary" id="sheet-rows-up" onclick="changeSheetRows(1)">＋</button>
+        </div>
+        <div class="sheet-scale">
+          <span class="sheet-scale-label">Size</span>
           <button class="btn secondary" id="sheet-size-down" onclick="changeSheetCellSize(-10)">－</button>
           <input type="range" id="sheet-cell-size" min="60" max="220" step="5" oninput="setSheetCellSize(this.value)">
           <button class="btn secondary" id="sheet-size-up" onclick="changeSheetCellSize(10)">＋</button>
@@ -636,12 +648,18 @@ var writeShuffledIndices = [];
 
 /* Practice sheet state */
 var SHEET_CELL_SIZE_KEY = "zht-vocab-practice-cell-size";
+var SHEET_COLS_KEY = "zht-vocab-practice-cols";
+var SHEET_ROWS_KEY = "zht-vocab-practice-rows";
 var SHEET_CELL_MIN = 60;
 var SHEET_CELL_MAX = 220;
-var SHEET_MAX_COLS = 4;
-var SHEET_MAX_ROWS = 3;
+var SHEET_COLS_MIN = 1;
+var SHEET_COLS_MAX = 8;
+var SHEET_ROWS_MIN = 1;
+var SHEET_ROWS_MAX = 6;
 var sheetHanzi = "";
 var sheetCellSize = 120;
+var sheetCols = 4;
+var sheetRows = 3;
 var sheetCtx = null;
 var sheetDrawing = false;
 var sheetSavedMnemonicHidden = true;
@@ -1888,6 +1906,36 @@ function loadSheetCellSize() {
   } catch (e) { /* ignore */ }
 }
 
+function loadSheetGrid() {
+  try {
+    var c = parseInt(localStorage.getItem(SHEET_COLS_KEY), 10);
+    if (!isNaN(c)) sheetCols = Math.max(SHEET_COLS_MIN, Math.min(SHEET_COLS_MAX, c));
+    var r = parseInt(localStorage.getItem(SHEET_ROWS_KEY), 10);
+    if (!isNaN(r)) sheetRows = Math.max(SHEET_ROWS_MIN, Math.min(SHEET_ROWS_MAX, r));
+  } catch (e) { /* ignore */ }
+}
+
+function updateSheetGridLabels() {
+  var cl = document.getElementById("sheet-cols-label");
+  var rl = document.getElementById("sheet-rows-label");
+  if (cl) cl.textContent = sheetCols;
+  if (rl) rl.textContent = sheetRows;
+}
+
+function setSheetGrid(cols, rows) {
+  sheetCols = Math.max(SHEET_COLS_MIN, Math.min(SHEET_COLS_MAX, parseInt(cols, 10) || SHEET_COLS_MIN));
+  sheetRows = Math.max(SHEET_ROWS_MIN, Math.min(SHEET_ROWS_MAX, parseInt(rows, 10) || SHEET_ROWS_MIN));
+  try {
+    localStorage.setItem(SHEET_COLS_KEY, String(sheetCols));
+    localStorage.setItem(SHEET_ROWS_KEY, String(sheetRows));
+  } catch (e) { /* ignore */ }
+  updateSheetGridLabels();
+  drawSheetGuide();
+}
+
+function changeSheetCols(delta) { setSheetGrid(sheetCols + delta, sheetRows); }
+function changeSheetRows(delta) { setSheetGrid(sheetCols, sheetRows + delta); }
+
 function setSheetCellSize(v) {
   v = parseInt(v, 10);
   if (isNaN(v)) return;
@@ -1927,6 +1975,8 @@ function renderSheet() {
   if (!sheetHanzi) { wrap.hidden = true; return; }
   wrap.hidden = false;
   loadSheetCellSize();
+  loadSheetGrid();
+  updateSheetGridLabels();
   var slider = document.getElementById("sheet-cell-size");
   if (slider) slider.value = sheetCellSize;
   sizeSheetCanvasToFit();
@@ -2007,13 +2057,14 @@ function drawSheetGuide() {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
   if (!sheetHanzi) return;
-  var cols = Math.max(1, Math.min(Math.floor(w / sheetCellSize), SHEET_MAX_COLS));
-  var rows = Math.max(1, Math.min(Math.floor(h / sheetCellSize), SHEET_MAX_ROWS));
-  var cw = w / cols, ch = h / rows;
+  var cols = Math.max(1, Math.min(sheetCols, Math.floor(w / sheetCellSize)));
+  var rows = Math.max(1, Math.min(sheetRows, Math.floor(h / sheetCellSize)));
+  var cw = sheetCellSize, ch = sheetCellSize;
+  var ox = Math.floor((w - cols * cw) / 2);
   ctx.lineWidth = 1;
   for (var gy = 0; gy < rows; gy++) {
     for (var gx = 0; gx < cols; gx++) {
-      var x = gx * cw, y = gy * ch;
+      var x = ox + gx * cw, y = gy * ch;
       ctx.strokeStyle = "rgba(43,22,8,0.25)";
       ctx.setLineDash([]);
       ctx.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
@@ -2038,7 +2089,7 @@ function drawSheetGuide() {
   var helperCount = 0;
   for (var hy = 0; hy < rows && helperCount < 6; hy++) {
     for (var hx = 0; hx < cols && helperCount < 6; hx++) {
-      ctx.fillText(sheetHanzi, hx * cw + cw / 2, hy * ch + ch / 2);
+      ctx.fillText(sheetHanzi, ox + hx * cw + cw / 2, hy * ch + ch / 2);
       helperCount++;
     }
   }

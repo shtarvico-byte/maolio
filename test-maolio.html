@@ -767,10 +767,18 @@
       assert(/function sizeSheetCanvasToFit\(\) \{[\s\S]*?window\.innerHeight/.test(html) &&
              /sizeSheetCanvasToFit\(\);\s*initSheetCanvas\(\)/.test(html),
         "the sheet canvas must be sized to the remaining viewport height so only whole boxes that fit the screen are shown");
-      assert(/Math\.min\(Math\.floor\(w \/ sheetCellSize\), SHEET_MAX_COLS\)/.test(html) &&
-             /Math\.min\(Math\.floor\(h \/ sheetCellSize\), SHEET_MAX_ROWS\)/.test(html) &&
-             /var SHEET_MAX_COLS = 4/.test(html) && /var SHEET_MAX_ROWS = 3/.test(html),
-        "the box count must be capped per direction (max 4 cols x 3 rows); boxes stretch to fill the sheet");
+      assert(/id="sheet-cols-down"[^>]*changeSheetCols\(-1\)/.test(html) && /id="sheet-cols-up"[^>]*changeSheetCols\(1\)/.test(html) &&
+             /id="sheet-rows-down"[^>]*changeSheetRows\(-1\)/.test(html) && /id="sheet-rows-up"[^>]*changeSheetRows\(1\)/.test(html) &&
+             /id="sheet-cols-label"/.test(html) && /id="sheet-rows-label"/.test(html),
+        "the sheet controls must let the user set the number of columns and rows manually (+/- steppers with labels)");
+      assert(html.indexOf("localStorage.setItem(SHEET_COLS_KEY") !== -1 && html.indexOf("localStorage.getItem(SHEET_COLS_KEY") !== -1 &&
+             html.indexOf("localStorage.setItem(SHEET_ROWS_KEY") !== -1 && html.indexOf("localStorage.getItem(SHEET_ROWS_KEY") !== -1,
+        "the chosen columns/rows must persist to localStorage between sessions");
+      assert(/Math\.min\(sheetCols, Math\.floor\(w \/ sheetCellSize\)\)/.test(html) &&
+             /Math\.min\(sheetRows, Math\.floor\(h \/ sheetCellSize\)\)/.test(html),
+        "the grid must use the chosen columns/rows, clamped to only as many boxes as fit the screen");
+      assert(/var cw = sheetCellSize, ch = sheetCellSize/.test(html),
+        "boxes must be drawn at exactly the chosen cell size (no stretching to fill the sheet)");
       report("practice sheet: clean page (header only), per-box frames + dashed orientation guides, helper hanzi in first 6 boxes only, boxes fit the screen, adjustable persisted cell size, Clear + Exit sheet, no prev/next, write state preserved on exit", true);
     });
   }
