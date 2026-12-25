@@ -751,7 +751,23 @@
       assert(/function initSheetCanvas\(\) \{[\s\S]*?canvas\.width = canvas\.offsetWidth/.test(html),
         "opening the sheet re-inits the canvas (drawing is cleared on each open)");
       assert(/function clearSheet\(\) \{[\s\S]*?clearRect/.test(html), "the sheet must have a Clear button that erases the drawing");
-      report("practice sheet: grid of faint trace cells for the current write word, adjustable persisted cell size, Clear + Exit sheet, no prev/next, write state preserved on exit", true);
+      // appearance: clean page (only the app header stays), no frame around the
+      // whole sheet, per-box frames, dashed orientation cross in each box,
+      // helper hanzi in the first 6 boxes only, as many boxes as fit the screen
+      assert(/#sheet-canvas\s*\{[^}]*border:\s*none[^}]*box-shadow:\s*none/.test(html),
+        "no frame/shadow around the whole sheet canvas (only per-box frames)");
+      assert(/function renderLearnSub\(\) \{[\s\S]*?subNav\.hidden = isSheet[\s\S]*?getElementById\("mode-toggles"\)\.hidden = isSheet[\s\S]*?getElementById\("card-mode-toggles"\)\.hidden = isSheet/.test(html),
+        "sheet mode must hide the sub-tab nav and both toggle rows (clean page, header only)");
+      var guide = html.match(/function drawSheetGuide\(\) \{[\s\S]*?\n\}/);
+      assert(guide && /strokeRect\(/.test(guide[0]), "each box must get its own frame (strokeRect per cell)");
+      assert(guide && /setLineDash\(\[4, 4\]\)/.test(guide[0]) && /moveTo\(x \+ cw \/ 2/.test(guide[0]) && /moveTo\(x \+ 3, y \+ ch \/ 2\)/.test(guide[0]),
+        "each box must have dashed vertical + horizontal orientation guidelines");
+      assert(guide && /helperCount < 6/.test(guide[0]) && /fillText\(sheetHanzi/.test(guide[0]),
+        "the faint helper hanzi must be drawn in the first 6 boxes only; the rest stay empty");
+      assert(/function sizeSheetCanvasToFit\(\) \{[\s\S]*?window\.innerHeight/.test(html) &&
+             /sizeSheetCanvasToFit\(\);\s*initSheetCanvas\(\)/.test(html),
+        "the sheet canvas must be sized to the remaining viewport height so only whole boxes that fit the screen are shown");
+      report("practice sheet: clean page (header only), per-box frames + dashed orientation guides, helper hanzi in first 6 boxes only, boxes fit the screen, adjustable persisted cell size, Clear + Exit sheet, no prev/next, write state preserved on exit", true);
     });
   }
 

@@ -338,14 +338,12 @@
   .write-nav { display: flex; gap: 12px; align-items: center; }
 
   /* Practice sheet */
-  .sheet-wrap { display: flex; flex-direction: column; align-items: center; gap: 20px; padding-top: 24px; }
-  .sheet-prompt { font-size: 2rem; text-align: center; }
+  .sheet-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 12px; }
   #sheet-canvas-wrap { position: relative; width: 100%; max-width: 640px; }
   #sheet-canvas {
-    background: #fff;
-    border-radius: 16px;
-    border: 3px solid var(--stripe);
-    box-shadow: 0 4px 16px rgba(43,22,8,.25);
+    background: transparent;
+    border: none;
+    box-shadow: none;
     width: 100%;
     max-width: 640px;
     height: 400px;
@@ -570,7 +568,6 @@
       <div id="write-mnemonic" class="write-mnemonic" hidden></div>
     </div>
     <div class="sheet-wrap" id="sheet-wrap" hidden>
-      <div class="sheet-prompt" id="sheet-prompt"></div>
       <div id="sheet-canvas-wrap">
         <canvas id="sheet-canvas"></canvas>
         <canvas id="sheet-guide"></canvas>
@@ -597,7 +594,7 @@
 <script>
 "use strict";
 
-var APP_VERSION = "6.24";
+var APP_VERSION = "6.25";
 var APP_BRANCH = (function() {
   var path = window.location.pathname;
   if (path.includes("/dev/") || path.includes("/dev")) {
@@ -1927,11 +1924,22 @@ function renderSheet() {
   if (!wrap) return;
   if (!sheetHanzi) { wrap.hidden = true; return; }
   wrap.hidden = false;
-  document.getElementById("sheet-prompt").textContent = sheetHanzi;
   loadSheetCellSize();
   var slider = document.getElementById("sheet-cell-size");
   if (slider) slider.value = sheetCellSize;
+  sizeSheetCanvasToFit();
   initSheetCanvas();
+}
+
+function sizeSheetCanvasToFit() {
+  var canvas = document.getElementById("sheet-canvas");
+  if (!canvas) return;
+  var header = document.querySelector("header");
+  var controls = document.getElementById("sheet-controls");
+  var used = (header ? header.offsetHeight : 0) + (controls ? controls.offsetHeight : 0) + 48;
+  var avail = window.innerHeight - used;
+  if (avail < 160) avail = 160;
+  canvas.style.height = avail + "px";
 }
 
 function initSheetCanvas() {
@@ -2000,13 +2008,19 @@ function drawSheetGuide() {
   var cols = Math.max(1, Math.floor(w / sheetCellSize));
   var rows = Math.max(1, Math.floor(h / sheetCellSize));
   var cw = w / cols, ch = h / rows;
-  ctx.strokeStyle = "rgba(43,22,8,0.12)";
   ctx.lineWidth = 1;
-  for (var c = 0; c <= cols; c++) {
-    ctx.beginPath(); ctx.moveTo(c * cw + 0.5, 0); ctx.lineTo(c * cw + 0.5, h); ctx.stroke();
-  }
-  for (var r = 0; r <= rows; r++) {
-    ctx.beginPath(); ctx.moveTo(0, r * ch + 0.5); ctx.lineTo(w, r * ch + 0.5); ctx.stroke();
+  for (var gy = 0; gy < rows; gy++) {
+    for (var gx = 0; gx < cols; gx++) {
+      var x = gx * cw, y = gy * ch;
+      ctx.strokeStyle = "rgba(43,22,8,0.25)";
+      ctx.setLineDash([]);
+      ctx.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+      ctx.strokeStyle = "rgba(43,22,8,0.15)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(x + cw / 2, y + 3); ctx.lineTo(x + cw / 2, y + ch - 3); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 3, y + ch / 2); ctx.lineTo(x + cw - 3, y + ch / 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
   ctx.fillStyle = "rgba(43,22,8,0.18)";
   ctx.textAlign = "center";
@@ -2019,9 +2033,11 @@ function drawSheetGuide() {
     size = size * maxW / textW;
     ctx.font = "bold " + size + "px serif";
   }
-  for (var gx = 0; gx < cols; gx++) {
-    for (var gy = 0; gy < rows; gy++) {
-      ctx.fillText(sheetHanzi, gx * cw + cw / 2, gy * ch + ch / 2);
+  var helperCount = 0;
+  for (var hy = 0; hy < rows && helperCount < 6; hy++) {
+    for (var hx = 0; hx < cols && helperCount < 6; hx++) {
+      ctx.fillText(sheetHanzi, hx * cw + cw / 2, hy * ch + ch / 2);
+      helperCount++;
     }
   }
 }
@@ -2133,6 +2149,10 @@ function renderLearnSub() {
   var subWrite = document.getElementById("learn-sub-write");
   if (subCards) subCards.classList.toggle("active", isCards);
   if (subWrite) subWrite.classList.toggle("active", isWrite || isSheet);
+  var subNav = document.querySelector(".learn-subtabs");
+  if (subNav) subNav.hidden = isSheet;
+  document.getElementById("mode-toggles").hidden = isSheet;
+  document.getElementById("card-mode-toggles").hidden = isSheet;
   document.getElementById("learn-wrap").hidden = !isCards;
   document.getElementById("write-wrap").hidden = !isWrite;
   document.getElementById("sheet-wrap").hidden = !isSheet;
@@ -3519,7 +3539,7 @@ var sheetResizeTimer = null;
 window.addEventListener("resize", function () {
   clearTimeout(sheetResizeTimer);
   sheetResizeTimer = setTimeout(function () {
-    if (learnSub === "sheet") initSheetCanvas();
+    if (learnSub === "sheet") { sizeSheetCanvasToFit(); initSheetCanvas(); }
   }, 200);
 });
 loadModePrefs();
