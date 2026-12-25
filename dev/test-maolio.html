@@ -678,6 +678,83 @@
     });
   }
 
+  function testCardsExplainButton() {
+    // The Cards sub-mode must offer the same 💡 Explain button as Write mode
+    // (always visible, disabled without hanzi), rendering into a learn-mnemonic
+    // panel that mirrors the write one. "Show answer" must reveal the current
+    // card only — it must not flip the Show English/Hanzi/Pinyin toggles, so the
+    // English text hides again on the next card when the toggle is off.
+    return Promise.all([
+      fetch("index.html").then(function (r) { return r.text(); }),
+      fetch("write-extras.js").then(function (r) { return r.text(); })
+    ]).then(function (parts) {
+      var html = parts[0], extra = parts[1];
+      assert(/id="learn-wrap"[\s\S]*?id="learn-controls"[\s\S]*?id="learn-mnemonic"/.test(html),
+        "a #learn-mnemonic panel must sit in the learn view after #learn-controls (mirroring write mode)");
+      assert(/var explain = document\.createElement\("button"\)[\s\S]*?explain\.id = "learn-explain-btn"[\s\S]*?explainLearnHanzi\(\)/.test(html),
+        "renderLearn must add an always-visible #learn-explain-btn wired to explainLearnHanzi()");
+      assert(/explain\.disabled = !\(row\.hanzi \|\| ""\)\.trim\(\)/.test(html),
+        "the Cards Explain button must be disabled when the card has no hanzi");
+      assert(/controls\.appendChild\(explain\)/.test(html), "the Explain button must be added to the card controls");
+      var showHandler = html.match(/show\.addEventListener\("click", function \(\) \{[\s\S]*?\}\);/);
+      assert(showHandler, "Show answer click handler must exist");
+      assert(showHandler[0].indexOf("learnRevealed = true") !== -1, "Show answer must set learnRevealed");
+      assert(!/learnShow(English|Hanzi|Pinyin) = true/.test(showHandler[0]),
+        "Show answer must NOT persist the Show English/Hanzi/Pinyin toggles (reveal is per-card only)");
+      assert(/function navLearn\(delta\) \{[\s\S]*?learnRevealed = false/.test(html),
+        "navLearn must reset learnRevealed so the next card renders per toggles (English hides again when its toggle is off)");
+      assert(/function renderLearn\(\) \{[\s\S]*?learn-mnemonic[\s\S]*?learnMnemonic\.hidden = true/.test(html),
+        "renderLearn must hide the learn-mnemonic panel on every card render");
+      assert(extra.indexOf("function requestMnemonic(hanzi, pinyin, en, panel)") !== -1,
+        "write-extras.js must have a shared requestMnemonic(hanzi, pinyin, en, panel)");
+      var ew = extra.match(/function explainWriteHanzi\(\) \{[\s\S]*?\n\}/);
+      assert(ew && ew[0].indexOf("requestMnemonic(hanzi, pinyin, en, panel)") !== -1,
+        "explainWriteHanzi must delegate to requestMnemonic");
+      var el = extra.match(/function explainLearnHanzi\(\) \{[\s\S]*?\n\}/);
+      assert(el && el[0].indexOf('getElementById("learn-mnemonic")') !== -1 && el[0].indexOf("learnRows()") !== -1 &&
+             el[0].indexOf("requestMnemonic(hanzi") !== -1,
+        "explainLearnHanzi must read the current learn card and explain into #learn-mnemonic via requestMnemonic");
+      report("cards Explain button: always-visible 💡 Explain on flashcards -> #learn-mnemonic via shared requestMnemonic; Show answer is per-card (toggles untouched, English hides on next card)", true);
+    });
+  }
+
+  function testPracticeSheet() {
+    // A "Practice sheet" button in the Write controls opens a grid sheet of the
+    // current word (faint trace guide per cell, free drawing only). Cell size is
+    // adjustable via slider/+/- and persisted. "Exit sheet" returns to the Write
+    // sub-mode with index/modes/mnemonic preserved (drawing may be erased).
+    return fetch("index.html").then(function (r) { return r.text(); }).then(function (html) {
+      assert(/id="write-controls"[\s\S]*?id="write-sheet-btn"[\s\S]*?openPracticeSheet\(\)/.test(html),
+        "the Write controls must have a #write-sheet-btn wired to openPracticeSheet()");
+      assert(/id="sheet-wrap"[\s\S]*?id="sheet-canvas"[\s\S]*?id="sheet-guide"[\s\S]*?id="sheet-controls"[\s\S]*?id="sheet-exit-btn"[\s\S]*?exitPracticeSheet\(\)/.test(html),
+        "the sheet view must contain canvas + guide + controls with an Exit sheet button");
+      assert(/#sheet-guide\s*\{[^}]*pointer-events:\s*none/.test(html),
+        "#sheet-guide must be pointer-events:none so it never blocks drawing");
+      var controls = html.match(/<div class="sheet-controls" id="sheet-controls">[\s\S]*?<\/div>\s*<\/div>/);
+      assert(controls && controls[0].indexOf("navWrite") === -1, "the practice sheet must not have Prev/Next navigation");
+      var open = html.match(/function openPracticeSheet\(\) \{[\s\S]*?\n\}/);
+      assert(open && /sheetHanzi = row\.hanzi\.trim\(\)/.test(open[0]) && open[0].indexOf('learnSub = "sheet"') !== -1,
+        "openPracticeSheet must capture the current write word's hanzi and switch to the sheet sub-mode");
+      var exit = html.match(/function exitPracticeSheet\(\) \{[\s\S]*?\n\}/);
+      assert(exit && exit[0].indexOf('learnSub = "write"') !== -1 && /sheetSavedMnemonicHtml/.test(exit[0]),
+        "exitPracticeSheet must return to the write sub-mode and restore the mnemonic panel state");
+      assert(/function renderLearnSub\(\) \{[\s\S]*?learnSub === "sheet"[\s\S]*?renderSheet\(\)/.test(html),
+        "renderLearnSub must dispatch to renderSheet() when the sheet sub-mode is active");
+      assert(/function switchLearnSub\(mode\) \{[\s\S]*?target === "write" && learnSub === "cards"/.test(html),
+        "switching back from the sheet to Write must not re-sync/alter the write card index");
+      assert(html.indexOf("localStorage.setItem(SHEET_CELL_SIZE_KEY") !== -1 && html.indexOf("localStorage.getItem(SHEET_CELL_SIZE_KEY") !== -1,
+        "the sheet cell size must persist to localStorage between sessions");
+      assert(/id="sheet-cell-size"[^>]*min="60"[^>]*max="220"/.test(html) || /id="sheet-cell-size"[\s\S]{0,80}min="60"/.test(html),
+        "the cell-size slider must be adjustable within bounds");
+      assert(/function drawSheetGuide\(\) \{[\s\S]*?Math\.floor\(w \/ sheetCellSize\)[\s\S]*?Math\.floor\(h \/ sheetCellSize\)[\s\S]*?fillText\(sheetHanzi/.test(html),
+        "drawSheetGuide must lay out a grid of faint hanzi cells sized by sheetCellSize");
+      assert(/function initSheetCanvas\(\) \{[\s\S]*?canvas\.width = canvas\.offsetWidth/.test(html),
+        "opening the sheet re-inits the canvas (drawing is cleared on each open)");
+      assert(/function clearSheet\(\) \{[\s\S]*?clearRect/.test(html), "the sheet must have a Clear button that erases the drawing");
+      report("practice sheet: grid of faint trace cells for the current write word, adjustable persisted cell size, Clear + Exit sheet, no prev/next, write state preserved on exit", true);
+    });
+  }
+
   function run() {
     var out = document.getElementById("test-results");
     function render() {
@@ -710,7 +787,9 @@
       ["write-stroke-guide", testWriteStrokeGuide],
       ["write-mistral-explain", testWriteMistralExplain],
       ["write-mode-toggles", testWriteModeToggles],
-      ["learn-sub-position", testLearnSubPositionPreserved]
+      ["learn-sub-position", testLearnSubPositionPreserved],
+      ["cards-explain-button", testCardsExplainButton],
+      ["practice-sheet", testPracticeSheet]
     ].forEach(function (t) {
       chain = chain.then(function () {
         return Promise.resolve().then(t[1]).catch(function (e) {

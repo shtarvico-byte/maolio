@@ -336,6 +336,27 @@
   .write-result.warn { color: var(--muted); }
   .write-controls { display: flex; flex-direction: column; gap: 12px; align-items: center; }
   .write-nav { display: flex; gap: 12px; align-items: center; }
+
+  /* Practice sheet */
+  .sheet-wrap { display: flex; flex-direction: column; align-items: center; gap: 20px; padding-top: 24px; }
+  .sheet-prompt { font-size: 2rem; text-align: center; }
+  #sheet-canvas-wrap { position: relative; width: 100%; max-width: 640px; }
+  #sheet-canvas {
+    background: #fff;
+    border-radius: 16px;
+    border: 3px solid var(--stripe);
+    box-shadow: 0 4px 16px rgba(43,22,8,.25);
+    width: 100%;
+    max-width: 640px;
+    height: 400px;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  #sheet-guide { position: absolute; top: 3px; left: 3px; right: 3px; bottom: 3px; pointer-events: none; }
+  .sheet-controls { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  .sheet-scale { display: flex; gap: 10px; align-items: center; }
+  .sheet-scale input[type="range"] { width: 160px; }
+  .sheet-actions { display: flex; gap: 12px; align-items: center; }
   #update-banner {
     position: fixed;
     bottom: 16px;
@@ -513,6 +534,7 @@
       <div class="learn-card" id="learn-card"></div>
       <div class="card-counter" id="learn-counter"></div>
       <div class="learn-controls" id="learn-controls"></div>
+      <div id="learn-mnemonic" class="write-mnemonic" hidden></div>
     </div>
     <div class="empty-state" id="learn-empty" hidden>Add some words in the Table tab first.</div>
     <div class="write-wrap" id="write-wrap" hidden>
@@ -536,6 +558,7 @@
           <button class="btn secondary" id="write-step-btn" onclick="toggleStrokeStepMode()">👆 Step: Off</button>
         </span>
         <button class="btn secondary" id="write-explain-btn" onclick="explainWriteHanzi()">💡 Explain</button>
+        <button class="btn secondary" id="write-sheet-btn" onclick="openPracticeSheet()">📝 Practice sheet</button>
         <button class="btn" onclick="checkWriting()">Check</button>
         <div class="write-nav">
           <button class="btn secondary" onclick="navWrite(-1)">← Prev</button>
@@ -545,6 +568,24 @@
       </div>
       <div id="write-result" class="write-result" hidden></div>
       <div id="write-mnemonic" class="write-mnemonic" hidden></div>
+    </div>
+    <div class="sheet-wrap" id="sheet-wrap" hidden>
+      <div class="sheet-prompt" id="sheet-prompt"></div>
+      <div id="sheet-canvas-wrap">
+        <canvas id="sheet-canvas"></canvas>
+        <canvas id="sheet-guide"></canvas>
+      </div>
+      <div class="sheet-controls" id="sheet-controls">
+        <div class="sheet-scale">
+          <button class="btn secondary" id="sheet-size-down" onclick="changeSheetCellSize(-10)">－</button>
+          <input type="range" id="sheet-cell-size" min="60" max="220" step="5" oninput="setSheetCellSize(this.value)">
+          <button class="btn secondary" id="sheet-size-up" onclick="changeSheetCellSize(10)">＋</button>
+        </div>
+        <div class="sheet-actions">
+          <button class="btn secondary" id="sheet-clear-btn" onclick="clearSheet()">Clear</button>
+          <button class="btn" id="sheet-exit-btn" onclick="exitPracticeSheet()">Exit sheet</button>
+        </div>
+      </div>
     </div>
     <div class="empty-state" id="write-empty" hidden>Add some words in the Table tab first.</div>
   </section><section id="view-conflicts" hidden><div class="toolbar"><h3>Sync Conflicts</h3><button class="btn" onclick="resolveAllConflicts()">Resolve All</button></div><div id="conflicts-list" class="conflicts-list"></div></section>
@@ -556,7 +597,7 @@
 <script>
 "use strict";
 
-var APP_VERSION = "6.23";
+var APP_VERSION = "6.24";
 var APP_BRANCH = (function() {
   var path = window.location.pathname;
   if (path.includes("/dev/") || path.includes("/dev")) {
@@ -595,6 +636,17 @@ var learnSub = "cards";
 /* Write mode state */
 var writeIndex = 0;
 var writeShuffledIndices = [];
+
+/* Practice sheet state */
+var SHEET_CELL_SIZE_KEY = "zht-vocab-practice-cell-size";
+var SHEET_CELL_MIN = 60;
+var SHEET_CELL_MAX = 220;
+var sheetHanzi = "";
+var sheetCellSize = 120;
+var sheetCtx = null;
+var sheetDrawing = false;
+var sheetSavedMnemonicHidden = true;
+var sheetSavedMnemonicHtml = "";
 
 function loadModePrefs() {
   try {
@@ -1495,6 +1547,8 @@ function renderLearn() {
   var row = list[actualIndex];
 
   card.innerHTML = "";
+  var learnMnemonic = document.getElementById("learn-mnemonic");
+  if (learnMnemonic) { learnMnemonic.hidden = true; learnMnemonic.textContent = ""; }
 
   var showEverything = learnRevealed;
   var showEnglish = showEverything || learnShowEnglish;
@@ -1552,10 +1606,6 @@ function renderLearn() {
   show.hidden = learnRevealed;
   show.addEventListener("click", function () {
     learnRevealed = true;
-    learnShowEnglish = true;
-    learnShowHanzi = true;
-    learnShowPinyin = true;
-    updateModeToggles();
     renderLearnSub();
   });
 
@@ -1571,6 +1621,14 @@ function renderLearn() {
   practice.disabled = writeRows().indexOf(row) < 0;
   practice.addEventListener("click", function () { practiceCurrentCard(); });
 
+  var explain = document.createElement("button");
+  explain.className = "btn secondary";
+  explain.id = "learn-explain-btn";
+  explain.textContent = "💡 Explain";
+  explain.title = "Ask Mistral for a 'how to remember' mnemonic for this word";
+  explain.disabled = !(row.hanzi || "").trim();
+  explain.addEventListener("click", function () { explainLearnHanzi(); });
+
   if (learnRevealed) {
     var say = document.createElement("button");
     say.className = "btn";
@@ -1582,6 +1640,7 @@ function renderLearn() {
     controls.appendChild(show);
   }
   controls.appendChild(practice);
+  controls.appendChild(explain);
   controls.appendChild(prev);
   controls.appendChild(next);
 }
@@ -1821,6 +1880,152 @@ function navWrite(delta) {
   renderWrite();
 }
 
+/* ---------- Practice sheet ---------- */
+
+function loadSheetCellSize() {
+  try {
+    var v = parseInt(localStorage.getItem(SHEET_CELL_SIZE_KEY), 10);
+    if (!isNaN(v) && v >= SHEET_CELL_MIN && v <= SHEET_CELL_MAX) sheetCellSize = v;
+  } catch (e) { /* ignore */ }
+}
+
+function setSheetCellSize(v) {
+  v = parseInt(v, 10);
+  if (isNaN(v)) return;
+  sheetCellSize = Math.max(SHEET_CELL_MIN, Math.min(SHEET_CELL_MAX, v));
+  try { localStorage.setItem(SHEET_CELL_SIZE_KEY, String(sheetCellSize)); } catch (e) { /* ignore */ }
+  var slider = document.getElementById("sheet-cell-size");
+  if (slider) slider.value = sheetCellSize;
+  drawSheetGuide();
+}
+
+function changeSheetCellSize(delta) {
+  setSheetCellSize(sheetCellSize + delta);
+}
+
+function openPracticeSheet() {
+  var list = writeRows();
+  var row = list[getWriteCardIndex()];
+  if (!row || !(row.hanzi || "").trim()) return;
+  sheetHanzi = row.hanzi.trim();
+  var wp = document.getElementById("write-mnemonic");
+  sheetSavedMnemonicHidden = wp ? wp.hidden : true;
+  sheetSavedMnemonicHtml = wp ? wp.innerHTML : "";
+  learnSub = "sheet";
+  renderLearnSub();
+}
+
+function exitPracticeSheet() {
+  learnSub = "write";
+  renderLearnSub();
+  var wp = document.getElementById("write-mnemonic");
+  if (wp) { wp.hidden = sheetSavedMnemonicHidden; wp.innerHTML = sheetSavedMnemonicHtml; }
+}
+
+function renderSheet() {
+  var wrap = document.getElementById("sheet-wrap");
+  if (!wrap) return;
+  if (!sheetHanzi) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  document.getElementById("sheet-prompt").textContent = sheetHanzi;
+  loadSheetCellSize();
+  var slider = document.getElementById("sheet-cell-size");
+  if (slider) slider.value = sheetCellSize;
+  initSheetCanvas();
+}
+
+function initSheetCanvas() {
+  var canvas = document.getElementById("sheet-canvas");
+  if (!canvas) return;
+  sheetCtx = canvas.getContext("2d");
+  var ratio = window.devicePixelRatio || 1;
+  canvas.width = canvas.offsetWidth * ratio;
+  canvas.height = canvas.offsetHeight * ratio;
+  sheetCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  canvas.addEventListener("pointerdown", sheetStartDrawing);
+  canvas.addEventListener("pointermove", sheetDraw);
+  canvas.addEventListener("pointerup", sheetStopDrawing);
+  canvas.addEventListener("pointerleave", sheetStopDrawing);
+  canvas.addEventListener("touchmove", function (e) { e.preventDefault(); });
+  drawSheetGuide();
+}
+
+function sheetStartDrawing(e) {
+  sheetDrawing = true;
+  sheetDraw(e);
+}
+
+function sheetDraw(e) {
+  if (!sheetDrawing || !sheetCtx) return;
+  var canvas = document.getElementById("sheet-canvas");
+  var rect = canvas.getBoundingClientRect();
+  var x = e.clientX - rect.left;
+  var y = e.clientY - rect.top;
+  sheetCtx.lineJoin = "round";
+  sheetCtx.lineCap = "round";
+  sheetCtx.lineWidth = 6;
+  sheetCtx.strokeStyle = "#2b1608";
+  sheetCtx.lineTo(x, y);
+  sheetCtx.stroke();
+  sheetCtx.beginPath();
+  sheetCtx.moveTo(x, y);
+}
+
+function sheetStopDrawing() {
+  sheetDrawing = false;
+  if (sheetCtx) sheetCtx.beginPath();
+}
+
+function clearSheet() {
+  var canvas = document.getElementById("sheet-canvas");
+  if (!canvas || !sheetCtx) return;
+  var ratio = window.devicePixelRatio || 1;
+  sheetCtx.clearRect(0, 0, canvas.width / ratio, canvas.height / ratio);
+  sheetCtx.beginPath();
+}
+
+function drawSheetGuide() {
+  var guide = document.getElementById("sheet-guide");
+  var canvas = document.getElementById("sheet-canvas");
+  if (!guide || !canvas) return;
+  var ratio = window.devicePixelRatio || 1;
+  var w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  guide.width = w * ratio;
+  guide.height = h * ratio;
+  var ctx = guide.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!sheetHanzi) return;
+  var cols = Math.max(1, Math.floor(w / sheetCellSize));
+  var rows = Math.max(1, Math.floor(h / sheetCellSize));
+  var cw = w / cols, ch = h / rows;
+  ctx.strokeStyle = "rgba(43,22,8,0.12)";
+  ctx.lineWidth = 1;
+  for (var c = 0; c <= cols; c++) {
+    ctx.beginPath(); ctx.moveTo(c * cw + 0.5, 0); ctx.lineTo(c * cw + 0.5, h); ctx.stroke();
+  }
+  for (var r = 0; r <= rows; r++) {
+    ctx.beginPath(); ctx.moveTo(0, r * ch + 0.5); ctx.lineTo(w, r * ch + 0.5); ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(43,22,8,0.18)";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  var size = Math.min(cw, ch) * 0.72;
+  ctx.font = "bold " + size + "px serif";
+  var maxW = cw * 0.9;
+  var textW = ctx.measureText(sheetHanzi).width;
+  if (textW > maxW && textW > 0) {
+    size = size * maxW / textW;
+    ctx.font = "bold " + size + "px serif";
+  }
+  for (var gx = 0; gx < cols; gx++) {
+    for (var gy = 0; gy < rows; gy++) {
+      ctx.fillText(sheetHanzi, gx * cw + cw / 2, gy * ch + ch / 2);
+    }
+  }
+}
+
 function checkWriting() {
   var canvas = document.getElementById("write-canvas");
   var list = writeRows();
@@ -1888,7 +2093,7 @@ function switchTab(tab) {
 
 function switchLearnSub(mode) {
   var target = mode === "write" ? "write" : "cards";
-  if (target === "write" && learnSub !== "write") {
+  if (target === "write" && learnSub === "cards") {
     var lrow = learnRows()[getCurrentCardIndex()];
     if (lrow) {
       if (shuffleOn && writeShuffledIndices.length === 0) shuffleWriteCards();
@@ -1921,21 +2126,26 @@ function switchLearnSub(mode) {
 }
 
 function renderLearnSub() {
-  var isCards = learnSub !== "write";
+  var isCards = learnSub === "cards";
+  var isWrite = learnSub === "write";
+  var isSheet = learnSub === "sheet";
   var subCards = document.getElementById("learn-sub-cards");
   var subWrite = document.getElementById("learn-sub-write");
   if (subCards) subCards.classList.toggle("active", isCards);
-  if (subWrite) subWrite.classList.toggle("active", !isCards);
+  if (subWrite) subWrite.classList.toggle("active", isWrite || isSheet);
   document.getElementById("learn-wrap").hidden = !isCards;
-  document.getElementById("write-wrap").hidden = isCards;
+  document.getElementById("write-wrap").hidden = !isWrite;
+  document.getElementById("sheet-wrap").hidden = !isSheet;
   if (!isCards) document.getElementById("learn-empty").hidden = true;
-  if (isCards) document.getElementById("write-empty").hidden = true;
+  if (!isWrite) document.getElementById("write-empty").hidden = true;
   updateModeToggles();
   if (isCards) {
     renderLearn();
-  } else {
+  } else if (isWrite) {
     renderWrite();
     initCanvas();
+  } else {
+    renderSheet();
   }
 }
 
@@ -3305,6 +3515,13 @@ if (typeof GitHubSync !== "undefined") {
 }
 updateSyncMenu();
 if (driveIsConfigured() && (typeof GitHubSync === "undefined" || GitHubSync.activeBackend() !== "github")) startDriveAutoSync();
+var sheetResizeTimer = null;
+window.addEventListener("resize", function () {
+  clearTimeout(sheetResizeTimer);
+  sheetResizeTimer = setTimeout(function () {
+    if (learnSub === "sheet") initSheetCanvas();
+  }, 200);
+});
 loadModePrefs();
 loadTheme();
 loadWriteGuide();

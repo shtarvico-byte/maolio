@@ -2,7 +2,8 @@
    - stroke-order guide (vendored Hanzi Writer + lazily fetched, locally cached
      per-character stroke data from hanzi-writer-data on jsDelivr)
    - on-demand "how to remember" mnemonics via the Mistral API, using the user's
-     own API key; the model is picked automatically from the account's model list.
+     own API key; the model is picked automatically from the account's model list
+     (Explain button in both the Write and the Cards sub-modes).
    Loaded as a classic script after vendor/hanzi-writer.min.js; index.html calls
    into WriteExtras (guide mode / card changes) and the global wrappers below. */
 "use strict";
@@ -133,20 +134,7 @@ function showMnemonic(panel, hanzi, text) {
   panel.appendChild(note);
 }
 
-function explainWriteHanzi() {
-  var panel = document.getElementById("write-mnemonic");
-  if (!panel) return;
-  var row = null;
-  try {
-    var list = writeRows();
-    row = list[getWriteCardIndex()] || null;
-  } catch (e) { row = null; }
-  var hanziEl = document.getElementById("write-hanzi");
-  var hanzi = row ? (row.hanzi || "").trim() : (hanziEl ? hanziEl.textContent.trim() : "");
-  if (!hanzi) return;
-  var pinyin = row ? (row.pinyin || "") : ((document.getElementById("write-pinyin") || {}).textContent || "");
-  var en = row ? (row.en || "") : "";
-
+function requestMnemonic(hanzi, pinyin, en, panel) {
   panel.hidden = false;
   var cached = mnemonicCacheRead()[hanzi];
   if (cached && cached.text) { showMnemonic(panel, hanzi, cached.text); return; }
@@ -184,6 +172,39 @@ function explainWriteHanzi() {
     .catch(function (e) {
       panel.textContent = "Could not get a mnemonic: " + (e && e.message ? e.message : e);
     });
+}
+
+function explainWriteHanzi() {
+  var panel = document.getElementById("write-mnemonic");
+  if (!panel) return;
+  var row = null;
+  try {
+    var list = writeRows();
+    row = list[getWriteCardIndex()] || null;
+  } catch (e) { row = null; }
+  var hanziEl = document.getElementById("write-hanzi");
+  var hanzi = row ? (row.hanzi || "").trim() : (hanziEl ? hanziEl.textContent.trim() : "");
+  if (!hanzi) return;
+  var pinyin = row ? (row.pinyin || "") : ((document.getElementById("write-pinyin") || {}).textContent || "");
+  var en = row ? (row.en || "") : "";
+  requestMnemonic(hanzi, pinyin, en, panel);
+}
+
+function explainLearnHanzi() {
+  var panel = document.getElementById("learn-mnemonic");
+  if (!panel) return;
+  var row = null;
+  try {
+    var list = learnRows();
+    row = list[getCurrentCardIndex()] || null;
+  } catch (e) { row = null; }
+  var hanzi = row ? (row.hanzi || "").trim() : "";
+  if (!hanzi) {
+    panel.hidden = false;
+    panel.textContent = "No hanzi on this card.";
+    return;
+  }
+  requestMnemonic(hanzi, row.pinyin || "", row.en || "", panel);
 }
 
 /* ---------- Stroke-order guide ---------- */
